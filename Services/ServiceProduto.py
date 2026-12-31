@@ -1,5 +1,7 @@
 from flask import request, jsonify
 from Globais.globais import abrir_conexao
+import base64
+import binascii
 
 def jsonProduto(linha):  
     produto = {
@@ -15,6 +17,7 @@ def jsonProduto(linha):
 
     return produto
 
+# Listar produtos
 def listProduto():
     sqlPadrao = "SELECT e.ID, e.NOME, e.ESTOQUE, e.VALOR, e.COMISSAO, e.NOTA_FISCAL, m.NOME FROM ESTOQUE e"
     sqlFiltro = ""
@@ -132,6 +135,7 @@ def listProduto():
         if conexao:
             conexao.close()
 
+# Adicionar produtos
 def addProduto(json):
 
     def estruturaJson():
@@ -230,6 +234,7 @@ def addProduto(json):
         if conexao:
             conexao.close()
 
+# Deletar produtos
 def delProduto(json):
     try:
         if json.get("todos") == "S":
@@ -240,7 +245,7 @@ def delProduto(json):
         if json.get("id_marca") is None:
             id_marca = 0
         else:
-            id_marca = int(json.get("estoque"))
+            id_marca = int(json.get("id_marca"))
 
         if json.get("id") is None:
             id = 0
@@ -263,11 +268,18 @@ def delProduto(json):
         conexao, con = abrir_conexao()
 
         if todos:
-            con.execute(sqlDelete)
-            conexao.commit()
-            return jsonify({
-                "Sucess": "Todos os produtos foram apagados."
-            }), 200
+            con.execute("SELECT COUNT(*) FROM ESTOQUE WHERE ESTOQUE <> 0")
+            V_estoqueQ = con.fetchone()
+            if V_estoqueQ[0] <= 0:
+                con.execute(sqlDelete)
+                conexao.commit()
+                return jsonify({
+                    "Sucess": "Todos os produtos foram apagados."
+                }), 200
+            else:
+                return jsonify({
+                        "Error": "Não pode apagar pois tem produtos com estoque"
+                    }), 409
 
         if id_marca != 0:
             con.execute("SELECT * FROM ESTOQUE WHERE id_marca = ?", (id_marca,))
@@ -277,25 +289,35 @@ def delProduto(json):
                     "Error": "Essa marca não existe."
                 }), 400
             else:
-                con.execute(F"{sqlDelete}WHERE NOME_MARCA = ?", (id_marca,))
-                conexao.commit()
-                return jsonify({
-                    "Sucess": f"todos os produtos da {id_marca} foram apagados."
-                }), 200
+                if resultado[2] <= 0:
+                    con.execute(F"{sqlDelete}WHERE NOME_MARCA = ?", (id_marca,))
+                    conexao.commit()
+                    return jsonify({
+                        "Sucess": f"todos os produtos da {id_marca} foram apagados."
+                    }), 200
+                else:
+                    return jsonify({
+                            "Error": "Não pode apagar pois tem produtos com estoque"
+                        }), 409 
 
         if id != 0:
-            con.execute("SELECT ID FROM ESTOQUE WHERE ID = ?", (id,))
+            con.execute("SELECT ID, ESTOQUE FROM ESTOQUE WHERE ID = ?", (id,))
             resultado = con.fetchone()
             if resultado is None:
                 return jsonify({
                     "Error": "Esse produto não existe"
                 }), 400
             else:
-                con.execute(F"{sqlDelete}WHERE ID = ?", (id,)) 
-                conexao.commit()
-                return jsonify({
-                    "Sucess": "Produto deletado com sucesso!"
-                }), 200
+                if resultado[1] > 0:
+                    return jsonify({
+                            "Error": "Não pode apagar pois tem produtos com estoque"
+                        }), 409
+                else:
+                    con.execute(F"{sqlDelete}WHERE ID = ?", (id,)) 
+                    conexao.commit()
+                    return jsonify({
+                        "Sucess": "Produto deletado com sucesso!"
+                    }), 200
 
         if nota_fiscal != "":
             con.execute("SELECT * FROM ESTOQUE WHERE NOTA_FISCAL = ?", (nota_fiscal,))
@@ -316,6 +338,99 @@ def delProduto(json):
         return jsonify({
             "Error": "Erro interno no banco"
         })
+    finally:
+        if conexao:
+            conexao.close()
+
+def alt_produto(json):
+    # Variaveis
+    nome = None
+    valor = None
+    comissao = None
+    nota_fiscal = None
+    marca = None
+    foto = None
+    parametros = []
+    campos = []
+
+    try:
+        if json.get("id") is None:
+            return jsonify({
+                "Error": "ID ausente"
+            }), 400
+        elif json.get("id") is not None and int(json.get("id")) <= 0:
+            return jsonify({
+                "Error": "ID invalido!"
+            }), 400
+        else:
+            id = int(json.get("id"))
+        if json.get("nome"):
+            nome = str(json.get("nome"))
+        if json.get("valor") is not None:
+            valor = float(json.get("valor"))
+        if json.get("comissao"):
+            comissao = int(json.get("comissao"))
+        if json.get("nota_fiscal"):
+            nota_fiscal = str(json.get("nota_fiscal"))
+        if json.get("marca"):
+            marca = str(json.get("marca"))
+        if json.get("foto"):
+            try:
+                foto = str(json.get("foto"))
+                base64.decode(foto, validate=True)
+            except binascii.Error:
+                return jsonify({
+                    "Error": "Formato da foto incorreto!"
+                }), 400
+    except (TypeError, ValueError):
+        return jsonify({
+            "Error": "Tipagens incorretas"
+        }), 400
+
+    conexao = None
+    try:
+        conexao, con = abrir_conexao()
+
+        if nome is not None: 
+            campos.append("NOME = ?") 
+            parametros.append(nome)
+        if valor is not None: 
+            campos.append("VALOR = ?")
+            parametros.append(valor)
+        if comissao is not None: 
+            campos.append("COMISSAO = ?")
+            parametros.append(comissao)
+        if nota_fiscal is not None: 
+            campos.append("NOTA_FISCAL = ?")
+            parametros.append(nota_fiscal)
+        if marca is not None:
+            con.execute("SELECT * FROM MARCA WHERE NOME = ?", (marca,))
+            linha = con.fetchone()
+            try:
+                marca = int(linha[0])
+            except ValueError:
+                return jsonify({
+                    "Error": "Erro interno"
+                }), 500
+            finally:
+                con.close()
+
+            campos.append("ID_MARCA = ?")
+            parametros.append(marca)
+
+        sqlBase = "UPDATE ESTOQUE SET " + ", ".join(campos) + " WHERE ID = ?"
+        parametros.append(id)
+        con.execute(sqlBase, parametros)
+        conexao.commit()
+
+        return jsonify({
+            "Sucess": "Produto alterado com sucesso!"
+        }), 200
+    except Exception as e:
+        print(f"Erro no servidor: {e}")
+        return jsonify({
+            "Error": "Erro interno no servidor"
+        }), 500
     finally:
         if conexao:
             conexao.close()
