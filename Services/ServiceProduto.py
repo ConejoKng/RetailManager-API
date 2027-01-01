@@ -214,7 +214,7 @@ def addProduto(json):
         nome_marca = con.fetchone()
 
         return jsonify({
-            "Sucess": "Produto adicionado com sucesso!",
+            "Success": "Produto adicionado com sucesso!",
             "produto_cadastrado": {
                 "nome": nome,
                 "nome_marca": nome_marca[0],
@@ -404,19 +404,13 @@ def alt_produto(json):
             campos.append("NOTA_FISCAL = ?")
             parametros.append(nota_fiscal)
         if marca is not None:
-            con.execute("SELECT * FROM MARCA WHERE NOME = ?", (marca,))
+            con.execute("SELECT ID FROM MARCA WHERE NOME = ?", (marca,))
             linha = con.fetchone()
-            try:
-                marca = int(linha[0])
-            except ValueError:
-                return jsonify({
-                    "Error": "Erro interno"
-                }), 500
-            finally:
-                con.close()
+            if linha is None:
+                return jsonify({"Error": "Marca nao encontrada"}), 404
 
             campos.append("ID_MARCA = ?")
-            parametros.append(marca)
+            parametros.append(linha[0])
 
         sqlBase = "UPDATE ESTOQUE SET " + ", ".join(campos) + " WHERE ID = ?"
         parametros.append(id)
@@ -424,7 +418,7 @@ def alt_produto(json):
         conexao.commit()
 
         return jsonify({
-            "Sucess": "Produto alterado com sucesso!"
+            "Success": "Produto alterado com sucesso!"
         }), 200
     except Exception as e:
         print(f"Erro no servidor: {e}")
