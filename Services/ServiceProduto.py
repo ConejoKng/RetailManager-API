@@ -344,76 +344,69 @@ def delProduto(json):
 
 def alt_produto(json):
     # Variaveis
-    nome = None
-    valor = None
-    comissao = None
-    nota_fiscal = None
-    marca = None
-    foto = None
-    parametros = []
-    campos = []
-
-    try:
-        if json.get("id") is None:
-            return jsonify({
-                "Error": "ID ausente"
-            }), 400
-        elif json.get("id") is not None and int(json.get("id")) <= 0:
-            return jsonify({
-                "Error": "ID invalido!"
-            }), 400
-        else:
-            id = int(json.get("id"))
-        if json.get("nome"):
-            nome = str(json.get("nome"))
-        if json.get("valor") is not None:
-            valor = float(json.get("valor"))
-        if json.get("comissao"):
-            comissao = int(json.get("comissao"))
-        if json.get("nota_fiscal"):
-            nota_fiscal = str(json.get("nota_fiscal"))
-        if json.get("marca"):
-            marca = str(json.get("marca"))
-        if json.get("foto"):
-            try:
-                foto = str(json.get("foto"))
-                base64.decode(foto, validate=True)
-            except binascii.Error:
-                return jsonify({
-                    "Error": "Formato da foto incorreto!"
-                }), 400
-    except (TypeError, ValueError):
-        return jsonify({
-            "Error": "Tipagens incorretas"
-        }), 400
-
+    foto: str = None
+    parametros: list = []
+    campos: list = []
     conexao = None
     try:
         conexao, con = abrir_conexao()
 
-        if nome is not None: 
-            campos.append("NOME = ?") 
-            parametros.append(nome)
-        if valor is not None: 
-            campos.append("VALOR = ?")
-            parametros.append(valor)
-        if comissao is not None: 
-            campos.append("COMISSAO = ?")
-            parametros.append(comissao)
-        if nota_fiscal is not None: 
-            campos.append("NOTA_FISCAL = ?")
-            parametros.append(nota_fiscal)
-        if marca is not None:
-            con.execute("SELECT ID FROM MARCA WHERE NOME = ?", (marca,))
-            linha = con.fetchone()
-            if linha is None:
-                return jsonify({"Error": "Marca nao encontrada"}), 404
+        try:    
+            if json.get("id") is None:
+                return jsonify({
+                    "Error": "ID ausente"
+                }), 400
+            elif json.get("id") is not None and int(json.get("id")) <= 0:
+                return jsonify({
+                    "Error": "ID invalido!"
+                }), 400
+            else:
+                id = int(json.get("id"))
+            if json.get("nome") is not None: 
+                campos.append("NOME = ?") 
+                parametros.append(str(json.get("nome").upper()))
+            if json.get("valor") is not None: 
+                campos.append("VALOR = ?")
+                parametros.append(float(json.get("valor")))
+            if json.get("comissao") is not None: 
+                campos.append("COMISSAO = ?")
+                parametros.append(int(json.get("comissao")))
+            if json.get("nota_fiscal") is not None: 
+                campos.append("NOTA_FISCAL = ?")
+                parametros.append(str(json.get("nota_fiscal")))
+            if json.get("marca") is not None:
+                con.execute("SELECT ID FROM MARCA WHERE NOME = ?", (str(json.get("marca")),))
+                linha = con.fetchone()
+                if linha is None:
+                    return jsonify({"Error": "Marca nao encontrada"}), 404
 
-            campos.append("ID_MARCA = ?")
-            parametros.append(linha[0])
+                campos.append("ID_MARCA = ?")
+                parametros.append(int(linha[0]))
 
-        sqlBase = "UPDATE ESTOQUE SET " + ", ".join(campos) + " WHERE ID = ?"
+            if json.get("foto") is not None:
+                foto = str(json.get("foto"))
+                if foto.startswith("data:"):
+                    foto = foto.split(",", 1)[-1]
+                try:
+                    foto_bytes = base64.b64decode(foto, validate=True)
+                except binascii.Error:
+                    return jsonify({
+                        "Error": "Formato da foto incorreto!"
+                    }), 400
+                foto_bytes = base64.b64decode(foto, validate=True)
+                campos.append("FOTO = ?")
+                parametros.append(foto_bytes)
+        except (TypeError, ValueError):
+                return jsonify({
+                    "Error": "Tipagens incorretas"
+                }), 400
+
         parametros.append(id)
+        if len(parametros) <= 1:
+            return jsonify({
+                "Error": "Precisa inserir mais campos além do ID"
+            }), 400
+        sqlBase = "UPDATE ESTOQUE SET " + ", ".join(campos) + " WHERE ID = ?"
         con.execute(sqlBase, parametros)
         conexao.commit()
 
